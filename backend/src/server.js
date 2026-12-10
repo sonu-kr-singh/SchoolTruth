@@ -1,0 +1,42 @@
+import express from "express";
+import cors from "cors";
+import helmet from "helmet";
+import rateLimit from "express-rate-limit";
+import dotenv from "dotenv";
+import path from "path";
+import fs from "fs";
+import { fileURLToPath } from "url";
+import { PrismaClient } from "@prisma/client";
+import authRoutes from "./routes/auth.js";
+import schoolRoutes from "./routes/schools.js";
+import reportRoutes from "./routes/reports.js";
+import adminRoutes from "./routes/admin.js";
+import projectRoutes from "./routes/projects.js";
+import {ensureAdmin} from "./bootstrapAdmin.js";
+dotenv.config({ path: path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../.env") });
+if (!process.env.DATABASE_URL) throw new Error("DATABASE_URL is missing. Configure backend/.env.");
+if (!process.env.JWT_SECRET || process.env.JWT_SECRET.startsWith("CHANGE_THIS")) throw new Error("Set a strong JWT_SECRET in backend/.env.");
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const uploads = path.resolve(__dirname, "../uploads");
+fs.mkdirSync(uploads,{recursive:true});
+export const prisma = new PrismaClient();
+const app=express();
+app.use(helmet({crossOriginResourcePolicy:{policy:"cross-origin"}}));
+app.use(cors({origin:process.env.FRONTEND_ORIGIN || "http://localhost:5173"}));
+app.use(express.json({limit:"2mb"}));
+app.use("/uploads",express.static(uploads,{fallthrough:false}));
+app.use("/api",rateLimit({windowMs:60_000,max:180}));
+app.get("/api/health",(_,res)=>res.json({status:"ok",service:"SchoolTruth API"}));
+app.use("/api/auth",authRoutes);
+app.use("/api/schools",schoolRoutes);
+app.use("/api/reports",reportRoutes);
+app.use("/api/admin",adminRoutes);
+app.use("/api/projects",projectRoutes);
+app.use((err,req,res,next)=>{
+  console.error(err);
+  res.status(err.status||500).json({error:err.message||"Internal server error"});
+});
+const port=process.env.PORT||4000;
+try{ const adminEmail=await ensureAdmin(prisma); console.log(`Fixed administrator login ready: ${adminEmail}`); }
+catch(e){ console.error(e.message); process.exit(1); }
+app.listen(port,()=>console.log(`SchoolTruth API running at http://localhost:${port}`));

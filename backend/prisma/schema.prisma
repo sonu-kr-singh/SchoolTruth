@@ -1,0 +1,228 @@
+generator client {
+  provider = "prisma-client-js"
+}
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+model User {
+  id String @id @default(uuid())
+  name String
+  email String @unique
+  passwordHash String
+  role String
+  schoolId String?
+  school School? @relation(fields: [schoolId], references: [id])
+  status String @default("APPROVED")
+  employeeId String?
+  reviewedAt DateTime?
+  reviewedById String?
+  reviewNote String?
+  reports Report[]
+  reviews Verification[] @relation("Reviewer")
+  createdProjects GovernmentProject[]
+  verifiedProjects GovernmentProject[] @relation("ProjectVerifier")
+  projectEvidence ProjectEvidence[]
+  verifiedProjectEvidence ProjectEvidence[] @relation("ProjectEvidenceVerifier")
+  investigations ProjectInvestigation[]
+  createdAt DateTime @default(now())
+}
+model School {
+  id String @id @default(uuid())
+  name String
+  udiseCode String @unique
+  state String @default("Odisha")
+  district String
+  managementType String @default("UNVERIFIED")
+  block String
+  village String
+  latitude Float?
+  longitude Float?
+  users User[]
+  infrastructure Infrastructure[]
+  reports Report[]
+  projects GovernmentProject[]
+  createdAt DateTime @default(now())
+}
+model Infrastructure {
+  id String @id @default(uuid())
+  schoolId String
+  school School @relation(fields: [schoolId], references: [id])
+  facilityType String
+  reportedQuantity Int @default(0)
+  reportedCondition String @default("UNKNOWN")
+  lastUpdated DateTime @default(now())
+  reports Report[]
+  history InfrastructureHistory[]
+  @@unique([schoolId, facilityType])
+}
+model Report {
+  id String @id @default(uuid())
+  schoolId String
+  school School @relation(fields: [schoolId], references: [id])
+  userId String
+  user User @relation(fields: [userId], references: [id])
+  infrastructureId String?
+  infrastructure Infrastructure? @relation(fields: [infrastructureId], references: [id])
+  description String
+  observedCondition String
+  status String @default("SUBMITTED")
+  priority String @default("NORMAL")
+  createdAt DateTime @default(now())
+  evidence Evidence[]
+  aiAnalysis AiAnalysis?
+  verifications Verification[]
+}
+model Evidence {
+  id String @id @default(uuid())
+  reportId String
+  report Report @relation(fields: [reportId], references: [id], onDelete: Cascade)
+  imageUrl String
+  imageHash String?
+  stage String @default("GENERAL")
+  latitude Float?
+  longitude Float?
+  capturedAt DateTime?
+  uploadedAt DateTime @default(now())
+}
+model AiAnalysis {
+  id String @id @default(uuid())
+  reportId String @unique
+  report Report @relation(fields: [reportId], references: [id], onDelete: Cascade)
+  predictedCategory String
+  confidence Float
+  damageClass String
+  anomalyScore Float
+  riskLevel String @default("LOW")
+  signals String @default("[]")
+  recommendedAction String @default("Review the submitted observation and supporting evidence.")
+  explanation String
+  modelVersion String @default("schooltruth-1.0")
+  createdAt DateTime @default(now())
+}
+model Verification {
+  id String @id @default(uuid())
+  reportId String
+  report Report @relation(fields: [reportId], references: [id], onDelete: Cascade)
+  reviewerId String
+  reviewer User @relation("Reviewer", fields: [reviewerId], references: [id])
+  decision String
+  remarks String
+  verifiedAt DateTime @default(now())
+}
+model InfrastructureHistory {
+  id String @id @default(uuid())
+  infrastructureId String
+  infrastructure Infrastructure @relation(fields: [infrastructureId], references: [id])
+  previousCondition String
+  newCondition String
+  evidenceId String?
+  verifiedBy String
+  changedAt DateTime @default(now())
+}
+model AuditLog {
+  id String @id @default(uuid())
+  schoolId String?
+  actorId String
+  action String
+  entityType String
+  entityId String
+  createdAt DateTime @default(now())
+}
+
+
+model GovernmentProject {
+  id String @id @default(uuid())
+  schoolId String
+  school School @relation(fields: [schoolId], references: [id])
+  createdById String
+  createdBy User @relation(fields: [createdById], references: [id])
+  title String
+  category String
+  description String
+  contractorName String?
+  sanctionedAmount Float
+  releasedAmount Float @default(0)
+  reportedExpenditure Float @default(0)
+  reportedProgress Float @default(0)
+  observedProgress Float @default(0)
+  startDate DateTime?
+  dueDate DateTime?
+  status String @default("PLANNED")
+  verificationStatus String @default("PENDING_VERIFICATION")
+  verifiedById String?
+  verifiedBy User? @relation("ProjectVerifier", fields: [verifiedById], references: [id])
+  verifiedAt DateTime?
+  verificationNote String?
+  sourceDocumentUrl String?
+  sourceDocumentText String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  milestones ProjectMilestone[]
+  evidence ProjectEvidence[]
+  investigations ProjectInvestigation[]
+  aiAnalysis ProjectAiAnalysis?
+  @@index([schoolId])
+  @@index([status])
+}
+
+model ProjectMilestone {
+  id String @id @default(uuid())
+  projectId String
+  project GovernmentProject @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  title String
+  expectedProgress Float
+  actualProgress Float @default(0)
+  dueDate DateTime?
+  status String @default("PENDING")
+  notes String?
+  createdAt DateTime @default(now())
+}
+
+model ProjectEvidence {
+  id String @id @default(uuid())
+  projectId String
+  project GovernmentProject @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  submittedById String
+  submittedBy User @relation(fields: [submittedById], references: [id])
+  description String
+  evidenceType String @default("GROUND_PHOTO")
+  stage String @default("DURING")
+  fileUrl String?
+  imageHash String?
+  latitude Float?
+  longitude Float?
+  capturedAt DateTime?
+  verificationStatus String @default("PENDING")
+  verifiedById String?
+  verifiedBy User? @relation("ProjectEvidenceVerifier", fields: [verifiedById], references: [id])
+  verifiedAt DateTime?
+  verificationNote String?
+  createdAt DateTime @default(now())
+  @@index([projectId])
+  @@index([stage])
+  @@index([verificationStatus])
+}
+
+model ProjectInvestigation {
+  id String @id @default(uuid())
+  projectId String
+  project GovernmentProject @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  adminId String
+  admin User @relation(fields: [adminId], references: [id])
+  decision String
+  findings String
+  actionTaken String?
+  createdAt DateTime @default(now())
+}
+
+model ProjectAiAnalysis {
+  id String @id @default(uuid())
+  projectId String @unique
+  project GovernmentProject @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  riskScore Float
+  riskLevel String
+  signals String
+  recommendedAction String
+  createdAt DateTime @default(now())
+}
